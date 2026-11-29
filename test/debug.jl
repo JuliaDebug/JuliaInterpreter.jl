@@ -694,6 +694,47 @@ end
     @test JuliaInterpreter.scopeof(frame).name === :rhs
 end
 
+# Keyword lowering puts both the empty-splat call and the `kwcall` on one line,
+# with a `return` between them. Defined outside `@testset` so they stay generic.
+struct Ldiv423
+    a
+    b
+end
+@inline materialize_423(x; kwds...) = (x, kwds)
+@inline ldiv_423(A, B; kwds...) = materialize_423(Ldiv423(A, B); kwds...)
+backslash_423(A, B) = ldiv_423(A, B)
+g_sl(x) = x + 1
+h_sl(x) = x + 2
+tern_sl(x) = x > 0 ? g_sl(x) : h_sl(x)
+
+@testset "sl does not follow the other branch past a return" begin
+    # empty keywords: the call that runs is the non-`kwcall` one, and the
+    # `kwcall` sits after its `return` (Debugger.jl#423)
+    frame = JuliaInterpreter.enter_call(backslash_423, 1, 2)
+    for _ in 1:4
+        occursin("#ldiv_423#", string(JuliaInterpreter.scopeof(frame).name)) && break
+        frame, _ = JuliaInterpreter.debug_command(frame, :s)
+    end
+    @test occursin("#ldiv_423#", string(JuliaInterpreter.scopeof(frame).name))
+    frame, _ = JuliaInterpreter.debug_command(frame, :sl)
+    @test occursin("materialize_423", string(JuliaInterpreter.scopeof(frame).name))
+
+    # supplied keywords take the `kwcall` branch. `:sl` from that wrapper enters
+    # the body rather than `pairs`.
+    frame = JuliaInterpreter.enter_call(ldiv_423, 1, 2; extra=1)
+    frame, _ = JuliaInterpreter.debug_command(frame, :sl)
+    @test occursin("#ldiv_423#", string(JuliaInterpreter.scopeof(frame).name))
+    frame, _ = JuliaInterpreter.debug_command(frame, :sl)
+    @test occursin("materialize_423", string(JuliaInterpreter.scopeof(frame).name))
+
+    frame = JuliaInterpreter.enter_call(tern_sl, 1)
+    frame, _ = JuliaInterpreter.debug_command(frame, :sl)
+    @test JuliaInterpreter.scopeof(frame).name === :g_sl
+    frame = JuliaInterpreter.enter_call(tern_sl, -1)
+    frame, _ = JuliaInterpreter.debug_command(frame, :sl)
+    @test JuliaInterpreter.scopeof(frame).name === :h_sl
+end
+
 kwcallee_fuzz(a; b=1, c=2) = a + b + c
 kwcaller_fuzz(a) = kwcallee_fuzz(a; b=10)
 kwfree_fuzz(a) = a

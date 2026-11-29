@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `:sl` steps into the keyword call on a line such as `f(g(x); ks...)`. The
+  other branch of that lowering is a later call on the same line, past the
+  `return`, and used to make `:sl` finish the frame
+  (JuliaDebug/Debugger.jl#423).
+
 ## [0.12.4]
 
 ### Changed

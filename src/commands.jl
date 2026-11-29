@@ -620,6 +620,11 @@ function more_calls_on_current_line(frame::Frame)
         _, new_line = whereis(frame, curr_pc)
         new_line == curr_line || return false
         stmt = pc_expr(frame, curr_pc)
+        # A `return` ends the straight-line code. A keyword call `f(x; ks...)`
+        # lowers both the empty-splat call and the `kwcall` onto this line, so a
+        # call in the other branch sits after the `return`. Counting it makes
+        # `:sl` execute the real call and then the return (Debugger.jl#423).
+        is_return(stmt) && return false
         is_call(stmt) && !is_assignment_write_call(stmt) && return true
         curr_pc += 1
     end
