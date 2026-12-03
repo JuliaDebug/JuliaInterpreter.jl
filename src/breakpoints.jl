@@ -283,12 +283,9 @@ function argument_tuple_type(frame::Frame)
     scope isa Method || return nothing
     scope.is_for_opaque_closure && return nothing
     src = frame.framecode.src
-    @static if hasfield(Core.CodeInfo, :nargs)
-        # A generated function may return another method's CodeInfo (JuliaLang/julia#54341).
-        if Int(src.nargs) != Int(scope.nargs) || src.isva != scope.isva
-            return nothing
-        end
-    end
+    # A generated function may return another method's CodeInfo, whose `nargs`/`isva`
+    # differ from the method (JuliaLang/julia#54341). The call type is then unreadable.
+    @static if hasfield(Core.CodeInfo, :nargs); (Int(src.nargs) == Int(scope.nargs) && src.isva == scope.isva) || return nothing; end
     data = frame.framedata
     meth_nargs = Int(scope.nargs)
     1 <= meth_nargs <= length(data.locals) || return nothing

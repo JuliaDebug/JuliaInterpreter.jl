@@ -394,6 +394,28 @@ sig_kw_va_369(xs...; y=0) = (xs, y)
     remove()
 end
 
+# `CodeInfo.nargs` is absent on the minimum supported Julia, and this is the case
+# where a generated body is another method's `CodeInfo` (JuliaLang/julia#54341).
+@static if hasfield(Core.CodeInfo, :nargs)
+@testset "signature breakpoint on a mismatched generated body" begin
+    remove()
+    sig_gen_body_369(a, b) = a + b
+    sig_gen_ci = code_lowered(sig_gen_body_369, Tuple{Any,Any})[1]
+    sig_gen_gen(world::UInt, source::Method, selftype, fargtypes) = copy(sig_gen_ci)
+    @eval function sig_gen_369(args...)
+        $(Expr(:meta, :generated, sig_gen_gen))
+        $(Expr(:meta, :generated_only))
+    end
+    # The vararg method and the borrowed 2-argument body disagree, so the call
+    # type cannot be read. The breakpoint then stops for the method, as before.
+    breakpoint(sig_gen_369, Tuple{Int,Int})
+    frame, bp = @interpret sig_gen_369(1, 2)
+    @test bp isa BreakpointRef
+    @test finish_and_return!(leaf(frame)) == 3
+    remove()
+end
+end
+
 const breakpoint_update_hooks = JuliaInterpreter.breakpoint_update_hooks
 const on_breakpoints_updated = JuliaInterpreter.on_breakpoints_updated
 @testset "hooks" begin
