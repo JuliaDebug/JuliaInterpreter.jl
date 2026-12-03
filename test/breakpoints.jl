@@ -330,6 +330,10 @@ end
 # issue #369: the signature selects the method and then filters calls.
 # `f(x::Number)` is the method for both `Int` and `Float64`; a breakpoint on
 # `Tuple{Integer}` must not stop for a `Float64`.
+struct SigCtor369
+    x
+end
+
 @testset "breakpoint signature matches the call" begin
     remove()
     sig_num(x::Number) = x
@@ -360,6 +364,87 @@ end
     @test bp isa BreakpointRef
     @test @interpret(sig_va(1, 2, 3)) === 6
     @test @interpret(sig_va(1.0, 2.0)) === 3.0
+
+    # Zero-argument regular and vararg methods
+    remove()
+    sig_zero() = 42
+    breakpoint(sig_zero, Tuple{})
+    frame, bp = @interpret sig_zero()
+    @test bp isa BreakpointRef
+    @test finish_and_return!(leaf(frame)) == 42
+
+    remove()
+    sig_zero_va(xs...) = length(xs)
+    breakpoint(sig_zero_va, Tuple{})
+    frame, bp = @interpret sig_zero_va()
+    @test bp isa BreakpointRef
+    @test finish_and_return!(leaf(frame)) == 0
+    @test @interpret(sig_zero_va(1)) === 1
+
+    # UnionAll and Type signatures
+    remove()
+    sig_arr(x::AbstractArray) = length(x)
+    breakpoint(sig_arr, Tuple{Vector})
+    frame, bp = @interpret sig_arr([1, 2])
+    @test bp isa BreakpointRef
+    frame, bp = @interpret sig_arr(["a"])
+    @test bp isa BreakpointRef
+    @test @interpret(sig_arr([1 2; 3 4])) === 4
+
+    remove()
+    sig_type(::Type{T}) where {T} = T
+    breakpoint(sig_type, Tuple{Type{Int}})
+    frame, bp = @interpret sig_type(Int)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_type(Float64)) === Float64
+
+    # Constructor signature
+    remove()
+    sig_ctor_bp = breakpoint(SigCtor369, Tuple{Int})
+    frame, bp = @interpret SigCtor369(1)
+    @test bp isa BreakpointRef
+    @test @interpret(SigCtor369("a")) == SigCtor369("a")
+    remove(sig_ctor_bp)
+
+    # Explicit line number with signature
+    remove()
+    function sig_line(x::Number)
+        y = x + 1
+        return y * 2
+    end
+    sig_line_target = (@__LINE__) - 2
+    breakpoint(sig_line, Tuple{Integer}, sig_line_target)
+    frame, bp = @interpret sig_line(3)
+    @test bp isa BreakpointRef
+    @test finish_and_return!(leaf(frame)) == 8
+    @test @interpret(sig_line(1.5)) === 5.0
+
+    # disable / enable / toggle / remove preserve the signature filter
+    remove()
+    sig_state_bp = breakpoint(sig_num, Tuple{Integer})
+    disable(sig_state_bp)
+    @test @interpret(sig_num(2)) === 2
+    enable(sig_state_bp)
+    frame, bp = @interpret sig_num(2)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_num(1.5)) === 1.5
+    toggle(sig_state_bp)
+    @test @interpret(sig_num(2)) === 2
+    toggle(sig_state_bp)
+    frame, bp = @interpret sig_num(2)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_num(1.5)) === 1.5
+    remove(sig_state_bp)
+    @test @interpret(sig_num(2)) === 2
+
+    # Signature breakpoint attached to an already-cached FrameCode
+    remove()
+    sig_cached(x::Number) = x + 10
+    @test @interpret(sig_cached(1.5)) === 11.5
+    breakpoint(sig_cached, Tuple{Integer})
+    frame, bp = @interpret sig_cached(2)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_cached(1.5)) === 11.5
     remove()
 end
 
@@ -367,6 +452,7 @@ end
 # breakpoint lookup does not attach to. The method under test is a normal generic.
 sig_kw_369(x; y=0) = (x, y)
 sig_kw_va_369(xs...; y=0) = (xs, y)
+sig_kw_zero_369(; y=0) = y
 
 @testset "breakpoint signature on keyword methods" begin
     remove()
@@ -391,6 +477,12 @@ sig_kw_va_369(xs...; y=0) = (xs, y)
     @test bp isa BreakpointRef
     @test @interpret(sig_kw_va_369(1, 2, 3; y=4)) === ((1, 2, 3), 4)
     @test @interpret(sig_kw_va_369(1.0, 2.0; y=3)) === ((1.0, 2.0), 3)
+
+    remove()
+    breakpoint(sig_kw_zero_369, Tuple{})
+    frame, bp = @interpret sig_kw_zero_369(; y=5)
+    @test bp isa BreakpointRef
+    @test finish_and_return!(leaf(frame)) == 5
     remove()
 end
 
