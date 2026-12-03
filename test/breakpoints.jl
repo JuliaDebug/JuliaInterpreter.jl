@@ -327,6 +327,65 @@ end
     @test bp isa BreakpointRef
 end
 
+# issue #369: the signature selects the method and then filters calls.
+# `f(x::Number)` is the method for both `Int` and `Float64`; a breakpoint on
+# `Tuple{Integer}` must not stop for a `Float64`.
+@testset "breakpoint signature matches the call" begin
+    remove()
+    sig_num(x::Number) = x
+    breakpoint(sig_num, Tuple{Integer})
+    frame, bp = @interpret sig_num(2)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_num(1.5)) === 1.5
+
+    remove()
+    sig_any(x) = x
+    breakpoint(sig_any, Tuple{String})
+    frame, bp = @interpret sig_any("a")
+    @test bp isa BreakpointRef
+    @test @interpret(sig_any(1)) === 1
+
+    remove()
+    sig_cond(x) = x
+    breakpoint(sig_cond, Tuple{Int}, :(x > 0))
+    frame, bp = @interpret sig_cond(3)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_cond(-1)) === -1
+    @test @interpret(sig_cond("a")) === "a"
+
+    remove()
+    sig_va(xs...) = sum(xs)
+    breakpoint(sig_va, Tuple{Int,Int})
+    frame, bp = @interpret sig_va(4, 5)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_va(1, 2, 3)) === 6
+    @test @interpret(sig_va(1.0, 2.0)) === 3.0
+    remove()
+end
+
+# Keyword methods defined inside a `@testset` are callable objects, which this
+# breakpoint lookup does not attach to. The method under test is a normal generic.
+sig_kw_369(x; y=0) = (x, y)
+
+@testset "breakpoint signature on keyword methods" begin
+    remove()
+    breakpoint(sig_kw_369, Tuple{String})
+    frame, bp = @interpret sig_kw_369("a")
+    @test bp isa BreakpointRef
+    @test @interpret(sig_kw_369(1)) === (1, 0)
+    frame, bp = @interpret sig_kw_369("b"; y=2)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_kw_369(3; y=4)) === (3, 4)
+    remove()
+
+    sig_kw_T(x::T; y=0) where {T} = (x, y)
+    breakpoint(sig_kw_T, Tuple{Int})
+    frame, bp = @interpret sig_kw_T(1; y=2)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_kw_T(1.5; y=2)) === (1.5, 2)
+    remove()
+end
+
 const breakpoint_update_hooks = JuliaInterpreter.breakpoint_update_hooks
 const on_breakpoints_updated = JuliaInterpreter.on_breakpoints_updated
 @testset "hooks" begin
