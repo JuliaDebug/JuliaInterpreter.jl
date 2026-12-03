@@ -75,7 +75,8 @@ function add_breakpoint_if_match!(framecode::FrameCode, bp::BreakpointSignature)
     if framecode_matches_breakpoint(framecode, bp)
         matching_file = (framecode.scope::Method).file
         stmtidxs = bp.line === 0 ? Int[1] : statementnumbers(framecode, bp.line, matching_file)
-        breakpoint!(framecode, stmtidxs, bp.condition, bp.enabled[], bp.sig)
+        breakpoint!(framecode, stmtidxs, bp.condition, bp.enabled[])
+        bp.sig === nothing || restrict_breakpoint!(framecode, stmtidxs, bp.sig)
         foreach(stmtidx -> push!(bp.instances, BreakpointRef(framecode, stmtidx)), stmtidxs)
         return
     end
@@ -118,6 +119,16 @@ function framecode_matches_breakpoint(framecode::FrameCode, bp::BreakpointSignat
     # A keyword method is `kwcall(::NamedTuple, f, args...)`. Compare `sig` with
     # the positional part `(f, args...)`, which is what `breakpoint(f, sig)` records.
     return bp.sig <: call_signature(meth)
+end
+
+# `breakpoint!` stays free of the signature so frame construction keeps a concrete
+# call. The signature is written onto the states it just installed.
+function restrict_breakpoint!(framecode::FrameCode, stmtidxs, @nospecialize(sig))
+    for stmtidx in stmtidxs
+        state = framecode.breakpoints[stmtidx]
+        framecode.breakpoints[stmtidx] = BreakpointState(state.isactive, state.condition, sig)
+    end
+    return nothing
 end
 
 # `kwcall(::NamedTuple, f, args...)` is the method a keyword call actually enters.
@@ -297,10 +308,11 @@ function argument_tuple_type(frame::Frame)
         tail = something(data.locals[meth_nargs])
         tail isa Tuple || return nothing
         ntail = length(tail)
-        alltypes = Vector{Type}(undef, nfixed + ntail)
+        nhead = length(types)
+        alltypes = Vector{Type}(undef, nhead + ntail)
         copyto!(alltypes, types)
         for k in 1:ntail
-            alltypes[nfixed + k] = Core.Typeof(tail[k])
+            alltypes[nhead + k] = Core.Typeof(tail[k])
         end
         return Tuple{alltypes...}
     end
@@ -359,20 +371,18 @@ end
 _unpack(condition) = isa(condition, Expr) ? (Main, condition) : condition
 
 ## The fundamental implementations of breakpoint-setting
-function breakpoint!(framecode::FrameCode, pc, condition::Condition=nothing, enabled::Bool=true,
-                      sig::Union{Nothing,Type}=nothing)
+function breakpoint!(framecode::FrameCode, pc, condition::Condition=nothing, enabled::Bool=true)
     stmtidx = pc
     if condition === nothing
-        framecode.breakpoints[stmtidx] = BreakpointState(enabled, truecondition, sig)
+        framecode.breakpoints[stmtidx] = BreakpointState(enabled)
     else
         mod, cond = _unpack(condition)
         fex = prepare_slotfunction(framecode, cond)
-        framecode.breakpoints[stmtidx] = BreakpointState(enabled, Core.eval(mod, fex)::Function, sig)
+        framecode.breakpoints[stmtidx] = BreakpointState(enabled, Core.eval(mod, fex)::Function)
     end
 end
-breakpoint!(framecode::FrameCode, pcs::AbstractArray, condition::Condition=nothing, enabled::Bool=true,
-            sig::Union{Nothing,Type}=nothing) =
-    foreach(pc -> breakpoint!(framecode, pc, condition, enabled, sig), pcs)
+breakpoint!(framecode::FrameCode, pcs::AbstractArray, condition::Condition=nothing, enabled::Bool=true) =
+    foreach(pc -> breakpoint!(framecode, pc, condition, enabled), pcs)
 breakpoint!(frame::Frame, pc=frame.pc, condition::Condition=nothing) =
     breakpoint!(frame.framecode, pc, condition)
 

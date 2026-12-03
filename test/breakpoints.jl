@@ -366,6 +366,7 @@ end
 # Keyword methods defined inside a `@testset` are callable objects, which this
 # breakpoint lookup does not attach to. The method under test is a normal generic.
 sig_kw_369(x; y=0) = (x, y)
+sig_kw_va_369(xs...; y=0) = (xs, y)
 
 @testset "breakpoint signature on keyword methods" begin
     remove()
@@ -383,6 +384,13 @@ sig_kw_369(x; y=0) = (x, y)
     frame, bp = @interpret sig_kw_T(1; y=2)
     @test bp isa BreakpointRef
     @test @interpret(sig_kw_T(1.5; y=2)) === (1.5, 2)
+
+    remove()
+    breakpoint(sig_kw_va_369, Tuple{Int,Int})
+    frame, bp = @interpret sig_kw_va_369(1, 2; y=3)
+    @test bp isa BreakpointRef
+    @test @interpret(sig_kw_va_369(1, 2, 3; y=4)) === ((1, 2, 3), 4)
+    @test @interpret(sig_kw_va_369(1.0, 2.0; y=3)) === ((1.0, 2.0), 3)
     remove()
 end
 
