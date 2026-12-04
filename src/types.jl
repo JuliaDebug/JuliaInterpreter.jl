@@ -69,11 +69,20 @@ a single `Frame`, and `condition(frame)` must return either
 and `condition(frame)` both evaluate as `true`. The default `condition` always
 returns `true`.
 
+A signature breakpoint also stores the call signature it was given. That
+signature is not part of this constructor: [`breakpoint`](@ref) installs it,
+and a call stops only when its argument types are a subtype of it.
+
 To create these objects, see [`breakpoint`](@ref).
 """
 struct BreakpointState
     isactive::Bool
     condition::Function
+    # `nothing`: every call of this method can stop. Otherwise the call's
+    # argument types must be a subtype of this signature (issue #369).
+    sig::Union{Nothing,Type}
+    BreakpointState(isactive::Bool, condition::Function, sig::Union{Nothing,Type}=nothing) =
+        new(isactive, condition, sig)
 end
 BreakpointState(isactive::Bool) = BreakpointState(isactive, truecondition)
 BreakpointState() = BreakpointState(true)
@@ -571,7 +580,7 @@ end
 BreakpointRef(framecode, stmtidx) = BreakpointRef(framecode, stmtidx, nothing)
 Base.getindex(bp::BreakpointRef) = bp.framecode.breakpoints[bp.stmtidx]
 Base.setindex!(bp::BreakpointRef, isactive::Bool) =
-    bp.framecode.breakpoints[bp.stmtidx] = BreakpointState(isactive, bp[].condition)
+    bp.framecode.breakpoints[bp.stmtidx] = BreakpointState(isactive, bp[].condition, bp[].sig)
 
 function Base.show(io::IO, bp::BreakpointRef)
     if checkbounds(Bool, bp.framecode.breakpoints, bp.stmtidx)
@@ -626,7 +635,8 @@ Fields:
 
 - `f::Union{Method, Function, Type}`: A method or function that the breakpoint should apply to.
 - `sig::Union{Nothing, Type}`: if `f` is a `Method`, always equal to `nothing`. Otherwise, contains the method signature
-   as a tuple type for what methods the breakpoint should apply to.
+   as a tuple type. The breakpoint is installed on methods that can accept that signature, and a call stops only when
+   its argument types are a subtype of it.
 
 For common fields shared by all breakpoints, see [`AbstractBreakpoint`](@ref).
 """

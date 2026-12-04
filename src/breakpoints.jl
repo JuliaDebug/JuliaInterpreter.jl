@@ -76,6 +76,7 @@ function add_breakpoint_if_match!(framecode::FrameCode, bp::BreakpointSignature)
         matching_file = (framecode.scope::Method).file
         stmtidxs = bp.line === 0 ? Int[1] : statementnumbers(framecode, bp.line, matching_file)
         breakpoint!(framecode, stmtidxs, bp.condition, bp.enabled[])
+        bp.sig === nothing || restrict_breakpoint!(framecode, stmtidxs, bp.sig)
         foreach(stmtidx -> push!(bp.instances, BreakpointRef(framecode, stmtidx)), stmtidxs)
         return
     end
@@ -115,13 +116,47 @@ function framecode_matches_breakpoint(framecode::FrameCode, bp::BreakpointSignat
         return false
     end
     bp.sig === nothing && return true
-    return bp.sig <: meth.sig
+    # A keyword method is `kwcall(::NamedTuple, f, args...)`. Compare `sig` with
+    # the positional part `(f, args...)`, which is what `breakpoint(f, sig)` records.
+    return bp.sig <: call_signature(meth)
+end
+
+# `breakpoint!` stays free of the signature so frame construction keeps a concrete
+# call. The signature is written onto the states it just installed.
+function restrict_breakpoint!(framecode::FrameCode, stmtidxs, @nospecialize(sig))
+    for stmtidx in stmtidxs
+        state = framecode.breakpoints[stmtidx]
+        framecode.breakpoints[stmtidx] = BreakpointState(state.isactive, state.condition, sig)
+    end
+    return nothing
+end
+
+# `kwcall(::NamedTuple, f, args...)` is the method a keyword call actually enters.
+function is_kwcall_method(scope::Method)
+    uw = Base.unwrap_unionall(scope.sig)
+    uw isa DataType || return false
+    params = uw.parameters
+    length(params) >= 3 || return false
+    ft = Base.unwrap_unionall(params[1])
+    return isa(ft, DataType) && isdefined(ft, :instance) && ft.instance === Core.kwcall
+end
+
+# Signature of the call the user wrote. A keyword method drops the `kwcall`
+# and keyword-names arguments.
+function call_signature(meth::Method)
+    sig = meth.sig
+    is_kwcall_method(meth) || return sig
+    params = (Base.unwrap_unionall(sig)::DataType).parameters
+    return Base.rewrap_unionall(Tuple{params[3:end]...}, sig)
 end
 
 """
     breakpoint(f, [sig], [line], [condition])
 
 Add a breakpoint to `f` with the specified argument types `sig`.
+`sig` selects every method that can accept those types, and a call stops only
+when its own argument types are a subtype of `sig`. A method that also accepts
+other types does not stop for those calls.
 If `sig` is not given, the breakpoint will apply to all methods of `f`.
 If `f` is a method, the breakpoint will only apply to that method.
 Optionally specify an absolute line number `line` in the source file; the default
@@ -234,7 +269,58 @@ function shouldbreak(frame::Frame, pc::Int)
     isassigned(bps, pc) || return false
     bp = bps[pc]
     bp.isactive || return false
+    # `sig` chose the method; the call must match it too. A method `f(x)`
+    # selected by `breakpoint(f, Tuple{String})` must not stop for `f(1)` (issue #369).
+    bp.sig === nothing || call_matches_signature(frame, bp.sig) || return false
     return invokelatest(bp.condition, frame)::Bool
+end
+
+# Argument types of the call that entered `frame`, including `#self#`, or `nothing`
+# when those slots are not the call (opaque closures, or a generated body whose
+# `CodeInfo` belongs to a different method).
+function argument_tuple_type(frame::Frame)
+    scope = frame.framecode.scope
+    scope isa Method || return nothing
+    scope.is_for_opaque_closure && return nothing
+    src = frame.framecode.src
+    # A generated function may return another method's CodeInfo, whose `nargs`/`isva`
+    # differ from the method (JuliaLang/julia#54341). The call type is then unreadable.
+    @static if hasfield(Core.CodeInfo, :nargs); (Int(src.nargs) == Int(scope.nargs) && src.isva == scope.isva) || return nothing; end
+    data = frame.framedata
+    meth_nargs = Int(scope.nargs)
+    1 <= meth_nargs <= length(data.locals) || return nothing
+    isva = scope.isva
+    nfixed = isva ? meth_nargs - 1 : meth_nargs
+    # Keyword calls enter `kwcall(kws, f, args...)`. The breakpoint signature
+    # is `(f, args...)`, so drop the `kwcall` and keyword-names slots.
+    start = is_kwcall_method(scope) ? 3 : 1
+    start <= nfixed || return nothing
+    types = Vector{Type}(undef, nfixed - start + 1)
+    for (j, i) in enumerate(start:nfixed)
+        isassigned(data.locals, i) || return nothing
+        types[j] = Core.Typeof(something(data.locals[i]))
+    end
+    if isva
+        isassigned(data.locals, meth_nargs) || return nothing
+        tail = something(data.locals[meth_nargs])
+        tail isa Tuple || return nothing
+        ntail = length(tail)
+        nhead = length(types)
+        alltypes = Vector{Type}(undef, nhead + ntail)
+        copyto!(alltypes, types)
+        for k in 1:ntail
+            alltypes[nhead + k] = Core.Typeof(tail[k])
+        end
+        return Tuple{alltypes...}
+    end
+    return Tuple{types...}
+end
+
+function call_matches_signature(frame::Frame, @nospecialize(sig))
+    argt = argument_tuple_type(frame)
+    # Unrecognized layouts keep the previous behavior of stopping on the method.
+    argt === nothing && return true
+    return argt <: sig
 end
 
 function prepare_slotfunction(framecode::FrameCode, body::Union{Symbol,Expr})

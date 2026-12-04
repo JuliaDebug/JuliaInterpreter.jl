@@ -23,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `breakpoint(f, sig)` stops only when the call's argument types match `sig`.
+  The signature used to select a method only, so a method that also accepts
+  other types stopped for those calls too. A keyword call is held to the same
+  signature: `kwcall` carries the names tuple, and the positional arguments
+  are what `sig` describes
+  (JuliaDebug/JuliaInterpreter.jl#369).
+
 ## [0.12.4]
 
 ### Changed
