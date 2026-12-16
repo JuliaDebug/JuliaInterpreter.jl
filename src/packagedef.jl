@@ -32,6 +32,7 @@ else
     const Scope = Any
 end
 
+# jetls: expect-next=deprecation/method
 const isbindingresolved_deprecated = which(Base.isbindingresolved, Tuple{Module, Symbol}).file == Symbol("deprecated.jl")
 
 # On Julia ≥ 1.14 `Type{T}` is its own kind rather than a `DataType`, and accessing

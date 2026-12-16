@@ -835,7 +835,7 @@ function eval_code(frame::Frame, expr::Expr)
     eval_expr = Expr(:let,
                      Expr(:block, map(x->Expr(:(=), x...), [(v.name, QuoteNode(v.value isa Core.Box ? v.value.contents : v.value)) for v in vars])...,
                                   map(x->Expr(:(=), x...), [(Symbol("%$i"), QuoteNode(data.ssavalues[i]))                          for i in defined_ssa])...,
-                                  map(x->Expr(:(=), x...), [(Symbol("@_$i"), QuoteNode(data.locals[i].value))                      for i in defined_locals])...,
+                                  map(x->Expr(:(=), x...), [(Symbol("@_$i"), QuoteNode(something(data.locals[i])))                 for i in defined_locals])...,
                      ),
         Expr(:block,
             Expr(:(=), res, expr),
