@@ -18,8 +18,6 @@ module CompiledCalls
 # This module is for handling intrinsics that must be compiled (llvmcall) as well as ccalls
 end
 
-const SlotNamesType = Vector{Symbol}
-
 append_any(@nospecialize x...) = append!([], Core.svec((x...)...))
 
 @static if !@isdefined(isdefinedglobal)
