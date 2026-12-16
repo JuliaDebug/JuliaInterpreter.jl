@@ -228,17 +228,18 @@ val = @interpret(BigInt())
 # tuple lowers to `cglobal(Core.tuple(sym, lib), T)`, so the first argument is an
 # expression rather than a literal symbol. Interleaved with `GotoIfNot` branches, this is
 # the structure of `PyCall.pystring_query`, the original trigger; reproduce it
-# self-containedly against openlibm (a permissively-licensed library bundled with
-# Julia) so the check no longer depends on PyCall or a Python install. Spell the
-# library both as a string literal and as `Base.Math.libm`: on Julia ≥ 1.11 the
-# latter lowers to a nested `getproperty` chain inside the `cglobal` tuple, which the
-# interpreter must resolve when looking up that argument.
-function cglobal_query_str(x)
-    p1 = cglobal((:sin, "libopenlibm"), Ptr{Cvoid})
+# self-containedly against the libm that Julia uses so the check no longer depends on
+# PyCall or a Python install. Spell the library both as a string literal, interpolated
+# from `Base.libm_name` since its name varies by Julia version and platform, and as
+# `Base.Math.libm`: on Julia ≥ 1.11 the latter lowers to a nested `getproperty` chain
+# inside the `cglobal` tuple, which the interpreter must resolve when looking up that
+# argument.
+@eval function cglobal_query_str(x)
+    p1 = cglobal((:sin, $(Base.libm_name)), Ptr{Cvoid})
     if p1 == C_NULL
         return AbstractString
     end
-    p2 = cglobal((:cos, "libopenlibm"), Ptr{Cvoid})
+    p2 = cglobal((:cos, $(Base.libm_name)), Ptr{Cvoid})
     if p2 == C_NULL
         return Integer
     end
