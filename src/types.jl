@@ -173,18 +173,6 @@ Fields:
 const FrameInstance = _FrameInstance{FrameCode}
 const DispatchableMethod = _DispatchableMethod{FrameCode}
 
-const BREAKPOINT_EXPR = :($(QuoteNode(getproperty))($JuliaInterpreter, :__BREAKPOINT_MARKER__))
-function is_breakpoint_expr(ex::Expr)
-    # Sadly, comparing QuoteNodes calls isequal(::Any, ::Any), and === seems not to work.
-    # To avoid invalidations, do it the hard way.
-    ex.head === :call || return false
-    length(ex.args) === 3 || return false
-    (q = ex.args[1]; isa(q, QuoteNode) && q.value === getproperty) || return false
-    ex.args[2] === JuliaInterpreter || return false
-    q = ex.args[3]
-    return isa(q, QuoteNode) && q.value === :__BREAKPOINT_MARKER__
-end
-
 # `@bp` lowers to a `GlobalRef` of the `__BREAK_POINT_MARKER__` const. `optimize!` folds it
 # to its value in method scope (unwrapped from the `QuoteNode` by `lookup_stmt`), while
 # toplevel or unoptimized code keeps the `GlobalRef`, so accept both forms.

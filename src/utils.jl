@@ -147,8 +147,6 @@ isidentical(x) = Base.Fix2(===, x)   # recommended over isequal(::Symbol) since 
 
 is_return(@nospecialize(node)) = node isa ReturnNode
 
-is_loc_meta(@nospecialize(expr), @nospecialize(kind)) = isexpr(expr, :meta) && length(expr.args) >= 1 && expr.args[1] === kind
-
 """
     is_global_ref(g, mod, name)
 
@@ -194,8 +192,6 @@ function is_global_declaration_call(@nospecialize(stmt))
     end
 end
 
-is_methoddef1(@nospecialize(stmt)) = isexpr(stmt, :method, 1) ||
-                                      (is_define_method_call(stmt) && length(stmt.args) == 3)
 is_methoddef3(@nospecialize(stmt)) = isexpr(stmt, :method, 3) ||
                                       (is_define_method_call(stmt) && length(stmt.args) == 5)
 
@@ -216,8 +212,6 @@ function is_call(@nospecialize(node))
 end
 
 is_call_or_return(@nospecialize(node)) = is_call(node) || node isa ReturnNode
-
-is_dummy(bpref::BreakpointRef) = bpref.stmtidx == 0 && bpref.err === nothing
 
 function unpack_splatcall(stmt)
     if isexpr(stmt, :call) && length(stmt.args) >= 3 && (is_quotenode_egal(stmt.args[1], Core._apply_iterate) || is_global_ref(stmt.args[1], Core, :_apply_iterate))
@@ -557,8 +551,6 @@ function compute_corrected_linerange(method::Method)
     lastline = getlastline(src)
     return line1:lastline + offset
 end
-
-compute_linerange(framecode) = getfirstline(framecode):getlastline(framecode)
 
 function statementnumbers(framecode::FrameCode, line::Integer, file::Symbol)
     # Check to see if this framecode really contains that line. Methods that fill in a default positional argument,

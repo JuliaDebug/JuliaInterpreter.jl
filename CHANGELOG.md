@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- The `@lookup` macro, deprecated since 0.10.0 in favor of the
+  `lookup(frame, node)` function (JuliaDebug/JuliaInterpreter.jl#685).
+
 ## [0.12.4]
 
 ### Changed
