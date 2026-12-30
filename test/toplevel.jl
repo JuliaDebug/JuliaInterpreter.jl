@@ -1,6 +1,7 @@
 module test_toplevel
 
 using JuliaInterpreter, Test
+using REPL # defines the methods of `Base.Docs.doc`
 using JuliaInterpreter: isdefinedglobal
 
 include("utils.jl")
