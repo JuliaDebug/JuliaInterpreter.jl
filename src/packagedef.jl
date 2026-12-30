@@ -48,6 +48,13 @@ include("types.jl")
 include("utils.jl")
 include("construct.jl")
 include("localmethtable.jl")
+# The jlcall ABI takes the pgcstack as its first argument since JuliaLang/julia#62219,
+# which is detected by a function that it added.
+const JLCALL_TAKES_PGCSTACK = Libc.Libdl.dlsym(
+    unsafe_load(cglobal(:jl_libjulia_internal_handle, Ptr{Cvoid})), :jl_apply_generic_pgcstack;
+    throw_error=false) !== nothing
+get_pgcstack() = ccall(:jl_get_pgcstack, Ptr{Cvoid}, ())
+
 include("interpret.jl")
 include("builtins.jl")
 include("optimize.jl")

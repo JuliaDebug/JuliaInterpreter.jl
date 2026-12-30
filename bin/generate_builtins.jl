@@ -490,7 +490,11 @@ function maybe_evaluate_builtin(interp::Interpreter, frame::Frame, call_expr::Ex
             # its `op` callback dispatches in the calling world; pin it to the frame's
             return Some{Any}(Base.invoke_in_world(frame.world, f, cargs...))
         end
-        return Some{Any}(ccall(:jl_f_intrinsic_call, Any, (Any, Ptr{Any}, UInt32), f, cargs, length(cargs)))
+        @static if JLCALL_TAKES_PGCSTACK
+            return Some{Any}(ccall(:jl_f_intrinsic_call, Any, (Ptr{Cvoid}, Any, Ptr{Any}, UInt32), get_pgcstack(), f, cargs, length(cargs)))
+        else
+            return Some{Any}(ccall(:jl_f_intrinsic_call, Any, (Any, Ptr{Any}, UInt32), f, cargs, length(cargs)))
+        end
 """)
     print(io,
 """

@@ -652,8 +652,14 @@ function eval_new_opaque_closure(interp::Interpreter, frame::Frame, node::Expr)
         return Base.invokelatest(f)
     end
     args = Any[lookup(interp, frame, arg) for arg in node.args]
-    return GC.@preserve args ccall(:jl_new_opaque_closure_jlcall, Any,
-                                   (Any, Ptr{Any}, UInt32), nothing, args, length(args))
+    @static if JLCALL_TAKES_PGCSTACK
+        return GC.@preserve args ccall(:jl_new_opaque_closure_jlcall, Any,
+                                       (Ptr{Cvoid}, Any, Ptr{Any}, UInt32),
+                                       get_pgcstack(), nothing, args, length(args))
+    else
+        return GC.@preserve args ccall(:jl_new_opaque_closure_jlcall, Any,
+                                       (Any, Ptr{Any}, UInt32), nothing, args, length(args))
+    end
 end
 
 function check_isdefined(frame::Frame, @nospecialize(node))

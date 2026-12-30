@@ -6,7 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 <!-- links start -->
-[Unreleased]: https://github.com/JuliaDebug/JuliaInterpreter.jl/compare/v0.12.4...HEAD
+[Unreleased]: https://github.com/JuliaDebug/JuliaInterpreter.jl/compare/v0.12.5...HEAD
+[0.12.5]: https://github.com/JuliaDebug/JuliaInterpreter.jl/compare/v0.12.4...v0.12.5
 [0.12.4]: https://github.com/JuliaDebug/JuliaInterpreter.jl/compare/v0.12.3...v0.12.4
 [0.12.3]: https://github.com/JuliaDebug/JuliaInterpreter.jl/compare/v0.12.2...v0.12.3
 [0.12.2]: https://github.com/JuliaDebug/JuliaInterpreter.jl/compare/v0.12.1...v0.12.2
@@ -23,9 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.5]
+
 ### Removed
 - The `@lookup` macro, deprecated since 0.10.0 in favor of the
   `lookup(frame, node)` function (JuliaDebug/JuliaInterpreter.jl#685).
+
+### Fixed
+- A segfault on Julia versions where the jlcall ABI takes the pgcstack as an
+  argument (JuliaLang/julia#62219).
 
 ## [0.12.4]
 
